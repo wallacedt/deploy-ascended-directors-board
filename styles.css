@@ -197,6 +197,53 @@ h2 {
   min-width: 0;
 }
 
+.board-view-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-bottom: 0.65rem;
+}
+
+.board-view-controls button {
+  padding-inline: 0.85rem;
+}
+
+.board-view-controls button[aria-pressed="true"] {
+  border-color: var(--gold-bright);
+  background: #36271a;
+}
+
+.board-view-controls a {
+  color: var(--gold-bright);
+  text-underline-offset: 0.2em;
+}
+
+.app-shell.board-expanded {
+  padding-inline: clamp(0.35rem, 1vw, 1rem);
+}
+
+.board-expanded .workspace {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: none;
+}
+
+.board-expanded .board-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flow-root;
+  background: var(--ink);
+  border-radius: 8px;
+}
+
+.board-expanded .control-panel {
+  position: static;
+  width: min(100%, 40rem);
+  max-height: none;
+  justify-self: center;
+}
+
 .phase-strip,
 .staging-area,
 .control-panel,
@@ -400,12 +447,16 @@ h2 {
   display: flex;
   gap: 0.18rem;
   opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
   transition: opacity 0.15s ease;
 }
 
 .token:hover .token-actions,
 .token:focus-within .token-actions {
   opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 
 .token-action {
@@ -501,6 +552,138 @@ h2 {
 .token.misc .token-glyph::before {
   content: "...";
   font-family: Arial, sans-serif;
+}
+
+.token.compact {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-width: 2px;
+  outline: none;
+  transform: translate(calc(-50% + var(--offset-x, 0px)), calc(-50% + var(--offset-y, 0px)));
+  background: #21150f;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.55);
+  z-index: 4;
+}
+
+.token.compact:hover,
+.token.compact:focus-visible,
+.token.compact.dragging {
+  z-index: 35;
+}
+
+.token.compact:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: 2px;
+}
+
+.token.compact .token-inner {
+  padding: 0;
+  transform: none;
+}
+
+.token.compact .token-glyph {
+  width: 1rem;
+  height: 1rem;
+  font-size: 0.72rem;
+}
+
+.token.compact.weapon .token-glyph::before {
+  width: 0.88rem;
+  height: 0.1rem;
+  box-shadow: 0 0.16rem 0 currentColor;
+}
+
+.token.compact.spell .token-glyph {
+  width: 0.75rem;
+  height: 0.75rem;
+  box-shadow: 0 0 5px currentColor;
+}
+
+.token.compact.psionic .token-glyph::before {
+  font-size: 0.9rem;
+}
+
+.token.compact.divine .token-glyph::before {
+  width: 0.88rem;
+}
+
+.token.compact.skill .token-glyph::before {
+  content: "◆";
+  font-size: 0.9rem;
+}
+
+.token.compact .token-actions {
+  top: auto;
+  right: 50%;
+  bottom: 100%;
+  transform: translateX(50%);
+}
+
+.token.compact.preview-above .token-actions {
+  top: 100%;
+  bottom: auto;
+}
+
+.token.compact.dragging .token-actions {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.token-preview {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 4px);
+  left: 50%;
+  display: none;
+  width: max-content;
+  max-width: min(15rem, 48vw);
+  gap: 0.25rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--token-color);
+  border-radius: 6px;
+  background: #180f0b;
+  color: var(--parchment);
+  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.65);
+  text-align: left;
+  font-size: 0.78rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.token-preview strong {
+  color: #fff0c1;
+  font-size: 0.9rem;
+}
+
+.token-preview-notes {
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+
+.token.preview-above .token-preview {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
+.token.preview-start .token-preview {
+  left: 0;
+  transform: none;
+}
+
+.token.preview-end .token-preview {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+.token.compact:hover .token-preview,
+.token.compact:focus-visible .token-preview,
+.token.compact.dragging .token-preview {
+  display: grid;
 }
 
 .staging-area {
@@ -698,6 +881,10 @@ h2 {
   .token {
     width: clamp(3.5rem, 13vw, 4.25rem);
     min-height: clamp(3.5rem, 13vw, 4.25rem);
+  }
+
+  .token.compact {
+    z-index: 11;
   }
 
   .token-label,

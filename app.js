@@ -62,7 +62,7 @@ const state = {
 
 const els = {};
 let dragState = null;
-let resizeTimer = null;
+let compactTokens = true;
 
 document.addEventListener("DOMContentLoaded", () => {
   cacheElements();
@@ -74,7 +74,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
 function cacheElements() {
   [
-    "boardShell", "srLayer", "tokenLayer", "stagingArea", "currentSrDisplay",
+    "appShell", "boardShell", "srLayer", "tokenLayer", "stagingArea", "currentSrDisplay",
+    "expandBoardBtn", "openStandaloneLink",
     "phaseStartInput", "setStartBtn", "stepDownBtn", "stepUpBtn", "newPhaseBtn",
     "combatStateSelect",
     "clearCompletedBtn", "tokenForm", "tokenType", "tokenLabel", "tokenOwner",
@@ -82,7 +83,7 @@ function cacheElements() {
     "importBtn", "importFile", "clearBoardBtn", "legend", "panelToggle",
     "controlPanel", "tokenDialog", "editForm", "editTokenId", "editType",
     "editLabel", "editOwner", "editSr", "editColor", "editNotes",
-    "deleteTokenBtn", "duplicateTokenBtn", "closeDialogBtn"
+    "deleteTokenBtn", "duplicateTokenBtn", "closeDialogBtn", "compactTokensBtn"
   ].forEach((id) => {
     els[id] = document.getElementById(id);
   });
@@ -135,16 +136,28 @@ function bindEvents() {
   els.importFile.addEventListener("change", importJson);
   els.clearBoardBtn.addEventListener("click", clearBoard);
   els.panelToggle.addEventListener("click", togglePanel);
+  els.openStandaloneLink.hidden = window.self === window.top;
+  els.expandBoardBtn.addEventListener("click", toggleBoardView);
+  document.addEventListener("fullscreenchange", () => {
+    setBoardExpanded(document.fullscreenElement === document.documentElement);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !event.defaultPrevented && !els.tokenDialog.open && !document.fullscreenElement) {
+      setBoardExpanded(false);
+    }
+  });
   els.editForm.addEventListener("submit", saveTokenEdits);
   els.closeDialogBtn.addEventListener("click", () => els.tokenDialog.close());
   els.deleteTokenBtn.addEventListener("click", deleteEditedToken);
   els.duplicateTokenBtn.addEventListener("click", duplicateEditedToken);
+  els.compactTokensBtn.addEventListener("click", () => {
+    compactTokens = !compactTokens;
+    els.compactTokensBtn.setAttribute("aria-pressed", String(compactTokens));
+    renderTokens();
+  });
   window.addEventListener("pointermove", onPointerMove);
   window.addEventListener("pointerup", onPointerUp);
-  window.addEventListener("resize", () => {
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(renderTokens, 60);
-  });
+  window.addEventListener("pointercancel", cancelTokenDrag);
 }
 
 function createTokenFromForm(event) {
@@ -197,23 +210,33 @@ function renderSrMarkers() {
 }
 
 function renderTokens() {
+  const focusedId = document.activeElement?.closest(".token")?.dataset.id;
   els.tokenLayer.innerHTML = "";
   const groups = groupTokensBySr();
   state.tokens.forEach((token) => {
+    const active = token.sr === state.currentSr;
+    const compact = compactTokens && token.sr !== null && token.sr !== undefined && !active;
     const node = document.createElement("button");
     node.type = "button";
-    node.className = `token ${token.type} ${token.sr === state.currentSr ? "active" : ""}`;
-    node.style.setProperty("--x", token.x);
-    node.style.setProperty("--y", token.y);
+    node.className = `token ${token.type}`;
+    node.classList.toggle("active", active);
+    node.classList.toggle("compact", compact);
+    positionTokenNode(node, token);
     node.style.setProperty("--token-color", TOKEN_COLORS[token.color] || TOKEN_COLORS.gold);
-    const offsets = displayOffset(token, groups);
+    const offsets = displayOffset(token, groups, compact);
     node.style.setProperty("--offset-x", `${offsets.x}px`);
     node.style.setProperty("--offset-y", `${offsets.y}px`);
     node.dataset.id = token.id;
-    node.title = tooltipFor(token);
-    node.innerHTML = tokenMarkup(token);
+    const description = tooltipFor(token);
+    if (!compact) node.title = description;
+    node.setAttribute("aria-label", description.replaceAll("\n", ", "));
+    node.setAttribute("aria-haspopup", "dialog");
+    node.innerHTML = tokenMarkup(token, compact);
     node.addEventListener("pointerdown", onTokenPointerDown);
     node.addEventListener("dblclick", () => openEditor(token.id));
+    node.addEventListener("click", (event) => {
+      if (event.detail === 0 || event.pointerType === "touch") openEditor(token.id);
+    });
     node.querySelector("[data-action='edit']").addEventListener("click", (event) => {
       event.stopPropagation();
       openEditor(token.id);
@@ -227,76 +250,114 @@ function renderTokens() {
       confirmDeleteToken(token.id);
     });
     els.tokenLayer.append(node);
+    if (token.id === focusedId) node.focus({ preventScroll: true });
   });
 }
 
-function tokenMarkup(token) {
+function tokenMarkup(token, compact) {
   const glyph = token.type === "character" ? initials(token.label) : "";
+  const details = compact ? `
+    <span class="token-preview" aria-hidden="true">
+      <strong>${escapeHtml(token.label)}</strong>
+      <span>${escapeHtml(`${TOKEN_TYPES[token.type]} · ${srLabel(token.sr)}`)}</span>
+      ${token.owner ? `<span>Owner ${escapeHtml(token.owner)}</span>` : ""}
+      ${token.notes ? `<span class="token-preview-notes">${escapeHtml(token.notes)}</span>` : ""}
+    </span>
+  ` : `
+    <span class="token-label">${escapeHtml(token.label)}</span>
+    <span class="token-owner">${escapeHtml(token.owner || srLabel(token.sr))}</span>
+  `;
   return `
-    <span class="token-actions">
+    <span class="token-actions" aria-hidden="true">
       <span class="token-action" data-action="edit" title="Edit">i</span>
       <span class="token-action" data-action="copy" title="Duplicate">+</span>
       <span class="token-action" data-action="delete" title="Delete">x</span>
     </span>
     <span class="token-inner">
-      <span class="token-glyph">${escapeHtml(glyph)}</span>
-      <span class="token-label">${escapeHtml(token.label)}</span>
-      <span class="token-owner">${escapeHtml(token.owner || srLabel(token.sr))}</span>
+      <span class="token-glyph" aria-hidden="true">${escapeHtml(glyph)}</span>
+      ${details}
     </span>
   `;
 }
 
+function positionTokenNode(node, position) {
+  node.style.setProperty("--x", position.x);
+  node.style.setProperty("--y", position.y);
+  if (node.classList.contains("compact")) {
+    node.classList.toggle("preview-above", position.y > 50);
+    node.classList.toggle("preview-start", position.x < 25);
+    node.classList.toggle("preview-end", position.x > 75);
+  }
+}
+
 function onTokenPointerDown(event) {
-  if (event.target.closest(".token-action")) return;
+  if (dragState || event.button !== 0 || event.target.closest(".token-action")) return;
   const token = tokenById(event.currentTarget.dataset.id);
   if (!token) return;
-  event.preventDefault();
   event.currentTarget.setPointerCapture(event.pointerId);
-  event.currentTarget.classList.add("dragging");
   dragState = {
     id: token.id,
+    node: event.currentTarget,
     pointerId: event.pointerId,
-    freePlacement: event.shiftKey
+    freePlacement: event.shiftKey,
+    startX: event.clientX,
+    startY: event.clientY,
+    moved: false,
+    position: { x: token.x, y: token.y, sr: token.sr }
   };
-  updateTokenFromPointer(event, dragState.freePlacement);
 }
 
 function onPointerMove(event) {
   if (!dragState || event.pointerId !== dragState.pointerId) return;
+  if (!dragState.moved) {
+    if (Math.hypot(event.clientX - dragState.startX, event.clientY - dragState.startY) < 4) return;
+    dragState.moved = true;
+    dragState.node.classList.add("dragging");
+    dragState.node.style.setProperty("--offset-x", "0px");
+    dragState.node.style.setProperty("--offset-y", "0px");
+  }
   updateTokenFromPointer(event, event.shiftKey || dragState.freePlacement);
 }
 
 function onPointerUp(event) {
   if (!dragState || event.pointerId !== dragState.pointerId) return;
+  if (!dragState.moved) {
+    dragState = null;
+    return;
+  }
   updateTokenFromPointer(event, event.shiftKey || dragState.freePlacement);
+  const token = tokenById(dragState.id);
+  if (token) Object.assign(token, dragState.position);
   dragState = null;
   saveToStorage(false);
   renderTokens();
 }
 
+function cancelTokenDrag(event) {
+  if (!dragState || event.pointerId !== dragState.pointerId) return;
+  const { moved } = dragState;
+  dragState = null;
+  if (moved) renderTokens();
+}
+
 function updateTokenFromPointer(event, freePlacement) {
-  const token = tokenById(dragState.id);
-  if (!token) return;
+  const { node, position } = dragState;
   const point = pointFromEvent(event);
-  token.x = clamp(point.x, 0, 100);
-  token.y = clamp(point.y, 0, 100);
+  position.x = clamp(point.x, 0, 100);
+  position.y = clamp(point.y, 0, 100);
 
   if (!freePlacement) {
     const nearest = nearestSr(point);
     if (nearest && nearest.distancePx < 72) {
-      token.sr = Number(nearest.sr);
-      token.x = nearest.position.x;
-      token.y = nearest.position.y;
+      position.sr = Number(nearest.sr);
+      position.x = nearest.position.x;
+      position.y = nearest.position.y;
     } else {
-      token.sr = null;
+      position.sr = null;
     }
   }
 
-  const node = els.tokenLayer.querySelector(`[data-id="${CSS.escape(token.id)}"]`);
-  if (node) {
-    node.style.setProperty("--x", token.x);
-    node.style.setProperty("--y", token.y);
-  }
+  positionTokenNode(node, position);
 }
 
 function pointFromEvent(event) {
@@ -331,14 +392,14 @@ function groupTokensBySr() {
   }, {});
 }
 
-function displayOffset(token, groups) {
+function displayOffset(token, groups, compact) {
   if (token.sr === null || token.sr === undefined) return { x: 0, y: 0 };
   const ids = groups[String(token.sr)] || [];
   const index = ids.indexOf(token.id);
   if (index <= 0) return { x: 0, y: 0 };
   const ring = Math.ceil(index / 6);
   const angle = ((index - 1) % 6) * (Math.PI / 3);
-  const radius = 18 * ring;
+  const radius = (compact ? 30 : 18) * ring;
   return {
     x: Math.cos(angle) * radius,
     y: Math.sin(angle) * radius
@@ -390,7 +451,7 @@ function renderPhase() {
   els.currentSrDisplay.textContent = String(state.currentSr);
   els.phaseStartInput.value = String(state.startingSr);
   els.combatStateSelect.value = state.combatState;
-  document.querySelector(".app-shell").dataset.combatState = state.combatState;
+  els.appShell.dataset.combatState = state.combatState;
 }
 
 function openEditor(id) {
@@ -563,6 +624,28 @@ function renderLegend() {
 function togglePanel() {
   const collapsed = els.controlPanel.classList.toggle("collapsed");
   els.panelToggle.setAttribute("aria-expanded", String(!collapsed));
+}
+
+function setBoardExpanded(expanded) {
+  els.appShell.classList.toggle("board-expanded", expanded);
+  els.expandBoardBtn.setAttribute("aria-pressed", String(expanded));
+}
+
+async function toggleBoardView() {
+  if (document.fullscreenElement === document.documentElement) {
+    await document.exitFullscreen();
+    return;
+  }
+
+  const expanded = !els.appShell.classList.contains("board-expanded");
+  setBoardExpanded(expanded);
+  if (expanded && document.fullscreenEnabled) {
+    try {
+      await document.documentElement.requestFullscreen();
+    } catch {
+      // Keep the in-page expanded layout when browser fullscreen is unavailable.
+    }
+  }
 }
 
 function tokenById(id) {
