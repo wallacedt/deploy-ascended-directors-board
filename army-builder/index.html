@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Build and check an army roster for the Ascended Mass Combat System.">
+  <meta name="theme-color" content="#101716">
+  <title>Army Builder · Ascended Mass Combat</title>
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#workbench">Skip to the builder</a>
+  <header class="site-header">
+    <div class="shell site-nav">
+      <a class="brand" href="https://www.ascended-entertainment.com/">
+        <strong>Ascended</strong>
+        <span>Mass Combat</span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="https://www.ascended-entertainment.com/shop/p/ascended-mass-combat-system" target="_blank" rel="noopener">AMCS Rulebook <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="page-title">
+      <div class="shell hero-inner">
+        <div class="hero-copy">
+          <h1 id="page-title">Army Builder</h1>
+          <p>Assemble formations, appoint commanders, and see what fits your Army Point limit.</p>
+          <div class="hero-actions">
+            <button type="button" class="button button-primary" id="load-sample">Load sample army</button>
+            <a class="button button-secondary" href="#workbench">Go to roster <span aria-hidden="true">↓</span></a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="shell workbench" id="workbench" tabindex="-1">
+      <div class="army-toolbar">
+        <label class="field army-name">Army name
+          <input id="army-name" type="text" maxlength="100" autocomplete="off" placeholder="Name your army">
+        </label>
+        <label class="field army-limit">Point limit
+          <input id="point-limit" type="number" min="1" step="1" inputmode="numeric" list="point-limits">
+          <datalist id="point-limits"></datalist>
+        </label>
+        <div class="toolbar-actions">
+          <button type="button" class="button button-quiet" id="print-roster">Print</button>
+          <button type="button" class="button button-quiet" id="import-roster">Import</button>
+          <button type="button" class="button button-quiet" id="export-roster">Export JSON</button>
+          <input type="file" id="import-file" accept=".json,application/json" hidden>
+        </div>
+      </div>
+      <div class="workbench-notice">
+        <p id="notice" class="notice" role="status" hidden></p>
+        <p id="storage-status" class="storage-status" role="status"></p>
+      </div>
+
+      <div class="builder-grid">
+        <section class="panel roster-panel" aria-labelledby="roster-title">
+          <header class="panel-header">
+            <div>
+              <h2 id="roster-title">Roster</h2>
+              <div class="roster-tabs" role="group" aria-label="Roster view">
+                <button type="button" id="view-units" aria-pressed="true" aria-controls="roster-list">Units</button>
+                <button type="button" id="view-commanders" aria-pressed="false" aria-controls="roster-list">Commanders</button>
+              </div>
+            </div>
+            <button type="button" class="button button-primary" id="add-entry"><span aria-hidden="true">+</span> Add unit</button>
+          </header>
+          <div class="roster-list" id="roster-list"></div>
+        </section>
+
+        <aside class="panel summary-panel" aria-labelledby="summary-title">
+          <div class="summary-heading">
+            <h2 id="summary-title">Army summary</h2>
+            <span id="budget-status" class="summary-status"></span>
+          </div>
+          <div class="points-total">
+            <strong id="total-points">0</strong>
+            <span id="total-limit">/ 200 AP</span>
+          </div>
+          <div class="budget-track" aria-hidden="true"><div id="budgetFill"></div></div>
+          <div class="metric-grid">
+            <div class="metric"><span>Bases</span><strong id="total-bases">0</strong></div>
+            <div class="metric"><span>Strength</span><strong id="total-strength">0</strong></div>
+            <div class="metric"><span>Commanders</span><strong id="total-commanders">0</strong></div>
+          </div>
+
+          <section class="summary-composition" aria-labelledby="composition-title">
+            <h3 id="composition-title">Composition</h3>
+            <div id="composition-grid" class="composition-grid"></div>
+            <details class="composition-settings">
+              <summary>Edit limits</summary>
+              <div class="limit-fields">
+                <label class="field">Foot minimum (%)<input id="foot-minimum" type="number" min="0" max="100" step="any"></label>
+                <label class="field">Mounted maximum (%)<input id="mounted-maximum" type="number" min="0" max="100" step="any"></label>
+                <label class="field">Rare maximum (%)<input id="rare-maximum" type="number" min="0" max="100" step="any"></label>
+              </div>
+              <p class="field-hint">Percentages use points fielded, including commanders.</p>
+            </details>
+          </section>
+          <ul id="army-issues" class="issue-list" aria-label="Roster checks"></ul>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+  <footer class="shell site-footer">
+    <span>Ascended Mass Combat System</span>
+    <a href="https://www.ascended-entertainment.com/" target="_blank" rel="noopener">Ascended Entertainment <span aria-hidden="true">↗</span></a>
+  </footer>
+
+  <dialog class="editor" id="entry-dialog" aria-labelledby="editor-title">
+    <form id="entry-form">
+      <header class="editor-header">
+        <h2 id="editor-title">Add unit</h2>
+        <button type="button" class="icon-button" id="close-editor" aria-label="Close editor">×</button>
+      </header>
+      <div class="editor-body" id="editor-body">
+        <div id="editor-fields"></div>
+        <details class="point-breakdown">
+          <summary>Army Point breakdown</summary>
+          <dl id="editor-breakdown"></dl>
+        </details>
+        <ul class="issue-list" id="editor-issues" aria-label="Entry checks" role="status"></ul>
+      </div>
+      <footer class="editor-actions">
+        <div class="editor-totals">
+          <strong id="editor-points">0 AP</strong>
+          <span id="editor-stats"></span>
+        </div>
+        <button type="button" class="button button-quiet" id="cancel-editor">Cancel</button>
+        <button type="submit" class="button button-primary" id="save-entry">Add unit</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <section class="print-roster" id="print-sheet" aria-label="Printable roster" hidden></section>
+  <noscript><p class="noscript">Enable JavaScript to build an army roster.</p></noscript>
+</body>
+</html>
