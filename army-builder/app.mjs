@@ -630,6 +630,10 @@ function bindRosterActions() {
   window.addEventListener('beforeprint', preparePrint);
 }
 
+if (window.self !== window.top && new URLSearchParams(window.location.search).get('layout') === 'full-width') {
+  byId('workbench').classList.add('workbench-full-width');
+}
+
 syncSettings();
 bindSettings();
 bindEditor();
